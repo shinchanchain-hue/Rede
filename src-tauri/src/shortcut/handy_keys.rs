@@ -375,29 +375,85 @@ impl Drop for HandyKeysState {
     }
 }
 
-/// Convert handy-keys Modifiers to a list of strings
+/// Convert handy-keys Modifiers to a list of strings.
+///
+/// Side-specific modifiers keep their `_left`/`_right` suffix so the recorder
+/// can capture bindings like `alt_left`, matching `Hotkey::to_handy_string`.
 fn modifiers_to_strings(modifiers: handy_keys::Modifiers) -> Vec<String> {
+    use handy_keys::Modifiers;
+
+    fn push_group(
+        result: &mut Vec<String>,
+        modifiers: Modifiers,
+        left: Modifiers,
+        right: Modifiers,
+        compound: Modifiers,
+        name: &str,
+    ) {
+        if modifiers.contains(compound) {
+            result.push(name.to_string());
+        } else if modifiers.contains(left) {
+            result.push(format!("{name}_left"));
+        } else if modifiers.contains(right) {
+            result.push(format!("{name}_right"));
+        }
+    }
+
     let mut result = Vec::new();
 
-    if modifiers.contains(handy_keys::Modifiers::CTRL) {
-        result.push("ctrl".to_string());
-    }
-    if modifiers.contains(handy_keys::Modifiers::OPT) {
-        #[cfg(target_os = "macos")]
-        result.push("option".to_string());
-        #[cfg(not(target_os = "macos"))]
-        result.push("alt".to_string());
-    }
-    if modifiers.contains(handy_keys::Modifiers::SHIFT) {
-        result.push("shift".to_string());
-    }
-    if modifiers.contains(handy_keys::Modifiers::CMD) {
-        #[cfg(target_os = "macos")]
-        result.push("command".to_string());
-        #[cfg(not(target_os = "macos"))]
-        result.push("super".to_string());
-    }
-    if modifiers.contains(handy_keys::Modifiers::FN) {
+    push_group(
+        &mut result,
+        modifiers,
+        Modifiers::CTRL_LEFT,
+        Modifiers::CTRL_RIGHT,
+        Modifiers::CTRL,
+        "ctrl",
+    );
+    #[cfg(target_os = "macos")]
+    push_group(
+        &mut result,
+        modifiers,
+        Modifiers::OPT_LEFT,
+        Modifiers::OPT_RIGHT,
+        Modifiers::OPT,
+        "option",
+    );
+    #[cfg(not(target_os = "macos"))]
+    push_group(
+        &mut result,
+        modifiers,
+        Modifiers::OPT_LEFT,
+        Modifiers::OPT_RIGHT,
+        Modifiers::OPT,
+        "alt",
+    );
+    push_group(
+        &mut result,
+        modifiers,
+        Modifiers::SHIFT_LEFT,
+        Modifiers::SHIFT_RIGHT,
+        Modifiers::SHIFT,
+        "shift",
+    );
+    #[cfg(target_os = "macos")]
+    push_group(
+        &mut result,
+        modifiers,
+        Modifiers::CMD_LEFT,
+        Modifiers::CMD_RIGHT,
+        Modifiers::CMD,
+        "command",
+    );
+    #[cfg(not(target_os = "macos"))]
+    push_group(
+        &mut result,
+        modifiers,
+        Modifiers::CMD_LEFT,
+        Modifiers::CMD_RIGHT,
+        Modifiers::CMD,
+        "super",
+    );
+    if modifiers.contains(Modifiers::FN) {
         result.push("fn".to_string());
     }
 
@@ -522,4 +578,38 @@ pub fn stop_handy_keys_recording(app: AppHandle) -> Result<(), String> {
     let result = state.stop_recording();
     super::resume_all_shortcuts(&app);
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use handy_keys::Modifiers;
+
+    #[test]
+    fn modifier_strings_keep_the_pressed_side() {
+        assert_eq!(
+            modifiers_to_strings(Modifiers::SHIFT_LEFT),
+            vec!["shift_left"]
+        );
+        assert_eq!(
+            modifiers_to_strings(Modifiers::SHIFT_RIGHT),
+            vec!["shift_right"]
+        );
+        assert_eq!(modifiers_to_strings(Modifiers::SHIFT), vec!["shift"]);
+
+        #[cfg(not(target_os = "macos"))]
+        {
+            assert_eq!(modifiers_to_strings(Modifiers::OPT_LEFT), vec!["alt_left"]);
+            assert_eq!(
+                modifiers_to_strings(Modifiers::OPT_RIGHT),
+                vec!["alt_right"]
+            );
+            assert_eq!(modifiers_to_strings(Modifiers::OPT), vec!["alt"]);
+        }
+        #[cfg(target_os = "macos")]
+        assert_eq!(
+            modifiers_to_strings(Modifiers::OPT_LEFT),
+            vec!["option_left"]
+        );
+    }
 }

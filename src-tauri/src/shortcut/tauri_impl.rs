@@ -14,7 +14,8 @@ use super::handler::handle_shortcut_event;
 /// Initialize shortcuts using Tauri's global-shortcut plugin
 pub fn init_shortcuts(app: &AppHandle) {
     let default_bindings = settings::get_default_settings().bindings;
-    let user_settings = settings::load_or_create_app_settings(app);
+    let mut user_settings = settings::load_or_create_app_settings(app);
+    let mut reset_bindings = Vec::new();
 
     // Register all default shortcuts, applying user customizations
     for (id, default_binding) in default_bindings {
@@ -25,15 +26,35 @@ pub fn init_shortcuts(app: &AppHandle) {
         if id == "transcribe_with_post_process" && !user_settings.post_process_enabled {
             continue;
         }
-        let binding = user_settings
+        let mut binding = user_settings
             .bindings
             .get(&id)
             .cloned()
-            .unwrap_or(default_binding);
+            .unwrap_or_else(|| default_binding.clone());
+
+        // Modifier-only bindings carried over from handy-keys (such as the
+        // Windows default "alt_left") cannot be registered here; reset them to
+        // a combo this implementation accepts instead of leaving the app
+        // without a working shortcut.
+        if validate_shortcut(&binding.current_binding).is_err() {
+            binding.current_binding = super::fallback_default_binding(
+                &id,
+                &default_binding.current_binding,
+                settings::KeyboardImplementation::Tauri,
+            );
+            user_settings
+                .bindings
+                .insert(id.clone(), binding.clone());
+            reset_bindings.push(id.clone());
+        }
 
         if let Err(e) = register_shortcut(app, binding) {
             error!("Failed to register shortcut {} during init: {}", id, e);
         }
+    }
+
+    if !reset_bindings.is_empty() {
+        settings::write_settings(app, user_settings);
     }
 }
 

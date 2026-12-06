@@ -280,8 +280,14 @@ fn restore_registration(app: &AppHandle, binding: &ShortcutBinding) {
 #[tauri::command]
 #[specta::specta]
 pub fn reset_binding(app: AppHandle, id: String) -> Result<BindingResponse, String> {
-    let binding = settings::get_stored_binding(&settings::get_settings(&app), &id)?;
-    change_binding(app, id, binding.default_binding)
+    let settings = settings::get_settings(&app);
+    let binding = settings::get_stored_binding(&settings, &id)?;
+    let target = fallback_default_binding(
+        &id,
+        &binding.default_binding,
+        settings.keyboard_implementation,
+    );
+    change_binding(app, id, target)
 }
 
 /// Unregister every binding while the user is recording a new shortcut in
@@ -491,6 +497,32 @@ fn unregister_all_shortcuts(app: &AppHandle, implementation: KeyboardImplementat
     }
 }
 
+/// The reset target for a binding under `implementation`.
+///
+/// Platform defaults are not always valid for every implementation: Windows
+/// defaults the transcribe binding to the modifier-only `alt_left`, which the
+/// Tauri plugin cannot register. In that case fall back to a combo Tauri
+/// accepts so switching implementations never leaves the app without a
+/// shortcut.
+fn fallback_default_binding(
+    id: &str,
+    default: &str,
+    implementation: KeyboardImplementation,
+) -> String {
+    if validate_shortcut_for_implementation(default, implementation).is_ok() {
+        return default.to_string();
+    }
+
+    if implementation == KeyboardImplementation::Tauri && id == "transcribe" {
+        #[cfg(target_os = "macos")]
+        return "option+space".to_string();
+        #[cfg(not(target_os = "macos"))]
+        return "ctrl+space".to_string();
+    }
+
+    default.to_string()
+}
+
 /// Register all shortcuts for a specific implementation, validating and resetting invalid ones
 fn register_all_shortcuts_for_implementation(
     app: &AppHandle,
@@ -526,8 +558,12 @@ fn register_all_shortcuts_for_implementation(
                 id, binding.current_binding, implementation, e
             );
 
-            // Reset to default
-            binding.current_binding = default_binding.current_binding.clone();
+            // Reset to default (or a combo this implementation accepts)
+            binding.current_binding = fallback_default_binding(
+                id,
+                &default_binding.current_binding,
+                implementation,
+            );
             current_settings
                 .bindings
                 .insert(id.clone(), binding.clone());

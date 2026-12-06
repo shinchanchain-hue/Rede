@@ -959,8 +959,9 @@ pub const SETTINGS_STORE_PATH: &str = "settings_store.json";
 pub fn get_default_settings() -> AppSettings {
     #[cfg(target_os = "windows")]
     // Rede: hold left Alt to talk. Windows' default keyboard implementation is
-    // handy-keys, which (unlike the Tauri one) accepts modifier-only shortcuts.
-    let default_shortcut = "alt";
+    // handy-keys, which (unlike the Tauri one) accepts modifier-only shortcuts
+    // and tracks the two Alt keys separately, so AltGr / right Alt stays free.
+    let default_shortcut = "alt_left";
     #[cfg(target_os = "macos")]
     let default_shortcut = "option+space";
     #[cfg(target_os = "linux")]
