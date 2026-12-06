@@ -958,7 +958,9 @@ pub const SETTINGS_STORE_PATH: &str = "settings_store.json";
 
 pub fn get_default_settings() -> AppSettings {
     #[cfg(target_os = "windows")]
-    let default_shortcut = "ctrl+space";
+    // Rede: hold left Alt to talk. Windows' default keyboard implementation is
+    // handy-keys, which (unlike the Tauri one) accepts modifier-only shortcuts.
+    let default_shortcut = "alt";
     #[cfg(target_os = "macos")]
     let default_shortcut = "option+space";
     #[cfg(target_os = "linux")]
